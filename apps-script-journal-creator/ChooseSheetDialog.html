@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <style>
+      body { font: 13px/1.4 Arial, sans-serif; padding: 16px; }
+      label { display:block; margin-bottom: 8px; }
+      select, button { font: 13px Arial; }
+      .row { margin: 12px 0; }
+      .btns { margin-top: 18px; display:flex; gap:8px; }
+      .status { margin-top: 10px; color:#555; }
+    </style>
+  <script>
+  let pollTimer;
+
+  window.onload = function() {
+    const sel = document.getElementById('sheet');
+    <?!= "const preloaded = " + sheetNamesJSON + ";" ?>
+    preloaded.forEach(n => {
+      const opt = document.createElement('option');
+      opt.value = n; opt.textContent = n;
+      sel.appendChild(opt);
+    });
+  };
+
+  function runBuild() {
+    const name = document.getElementById('sheet').value;
+    disable(true);
+    document.getElementById('status').textContent = 'Building…';
+
+    google.script.run
+      .withSuccessHandler(() => {
+        clearInterval(pollTimer);
+        document.getElementById('status').textContent = 'Done!';
+        setTimeout(()=>google.script.host.close(),1500);
+      })
+      .withFailureHandler(err => {
+        clearInterval(pollTimer);
+        document.getElementById('status').textContent = 'Error: ' + err.message;
+        disable(false);
+      })
+      .Build_Journal_From_Square(name);
+  }
+
+
+  function disable(state) {
+    document.getElementById('sheet').disabled = state;
+    document.getElementById('btnBuild').disabled = state;
+    document.getElementById('btnCancel').disabled = state;
+  }
+
+  function cancel() {
+    clearInterval(pollTimer);
+    google.script.host.close();
+  }
+  </script>
+  </head>
+  <body>
+    <label for="sheet">Select the Square payroll report tab to build from:</label>
+    <div class="row">
+      <select id="sheet" style="min-width: 260px;"></select>
+    </div>
+    <div class="btns">
+      <button id="btnBuild" onclick="runBuild()">Build</button>
+      <button id="btnCancel" onclick="cancel()">Cancel</button>
+    </div>
+    <div id="status" class="status"></div>
+  </body>
+</html>

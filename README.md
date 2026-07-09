@@ -1,6 +1,17 @@
 # Payroll Converter
 
-Local Streamlit tool for converting Square payroll CSV exports into BambooHR import CSVs.
+Local Streamlit tool for payroll data conversion. Two tools live in one app:
+
+1. **Square → BambooHR** (`views/square_to_bamboo.py`) — converts Square timecard/tips exports into
+   BambooHR import CSVs.
+2. **BambooHR → Journal Entries** (`views/journal_entries.py`) — converts a BambooHR payroll export into
+   QBO intercompany journal entries, allocating wages/taxes/benefits/401k across entities and locations
+   with intercompany due-to/due-from lines. Config lives as editable JSON in `config/journal/`
+   (`rules.json`, `locations.json`, `accounts.json`) and can be reviewed/overridden in the app.
+
+`app.py` is the entry point and hosts the sidebar navigation between the two tools.
+
+## Square → BambooHR
 
 ## Inputs
 

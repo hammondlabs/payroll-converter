@@ -1,0 +1,54 @@
+{
+  "locations": [
+    {
+      "code": "Phoenix",
+      "abbr": "PHX",
+      "matchField": "Location Name",
+      "matchValue": "Phoenix",
+      "legacyAddress": "2125 N 24th St, Phoenix, AZ 85008",
+      "entity": "WHBC",
+      "qbLocation": "Phoenix",
+      "qbLocationIC": ""
+    },
+    {
+      "code": "Sudhalle",
+      "abbr": "SUD",
+      "matchField": "Location Name",
+      "matchValue": "Sudhalle",
+      "legacyAddress": "4025 E Chandler Blvd, Phoenix, AZ 85048",
+      "entity": "Sudhalle",
+      "qbLocation": "",
+      "qbLocationIC": "Sudhalle"
+    },
+    {
+      "code": "Prescott",
+      "abbr": "PRC",
+      "matchField": "Location Name",
+      "matchValue": "Prescott",
+      "legacyAddress": "6396 Lear Ln, Prescott, AZ 86301",
+      "entity": "WHBC",
+      "qbLocation": "Prescott",
+      "qbLocationIC": ""
+    },
+    {
+      "code": "Paradise Valley",
+      "abbr": "PV",
+      "matchField": "Location Name",
+      "matchValue": "Paradise Valley",
+      "legacyAddress": "12650 N Tatum Blvd Ste 106, Phoenix, AZ 85032",
+      "entity": "PVLLC",
+      "qbLocation": "",
+      "qbLocationIC": "Paradise Valley"
+    },
+    {
+      "code": "Oregon",
+      "abbr": "OR",
+      "matchField": "Location Name",
+      "matchValue": "Oregon",
+      "legacyAddress": "",
+      "entity": "WHBC",
+      "qbLocation": "Phoenix",
+      "qbLocationIC": ""
+    }
+  ]
+}

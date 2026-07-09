@@ -8,3 +8,10 @@ dist/
 *.spec
 .venv-build/
 .DS_Store
+
+# Incidental npm artifacts (this is a Python project)
+node_modules/
+
+# Payroll data / reference workbooks — keep real payroll figures out of version control
+apps-script-journal-creator/*.xlsx
+apps-script-journal-creator/*.csv
