@@ -9,9 +9,14 @@ from payroll_converter.journal.engine import EmployeeFact, ValidationIssue
 # --- BambooHR export column names ---
 COL_PAY_DATE = "Pay Date"
 COL_EMP_ID = "BHR Employee Id"
+COL_FIRST_NAME = "First Name"
+COL_LAST_NAME = "Last Name"
 COL_LOCATION = "Location Name"
 COL_DEPARTMENT = "Department Name"
 COL_GROSS = "Total Gross Wage"
+COL_TAXABLE = "Total Taxable Wages"
+COL_NONTAXABLE = "Total Non-Taxable Wages"
+COL_REIMBURSEMENT = "Wages-Reimbursement - Non Taxable"
 COL_DD_NET = "Total Direct Deposit Net"
 COL_CHECK_NET = "Total Check Net"
 COL_TIPS_PAYABLE = "Wages-Tips Payable Taxable (OBBB Box 7,12 TP)"
@@ -77,6 +82,9 @@ def build_employee_facts(
         emp_id = str(emp_id).strip()
         location = _first_nonempty(group[COL_LOCATION])
         department = _first_nonempty(group.get(COL_DEPARTMENT, pd.Series(dtype=str)))
+        first = _first_nonempty(group.get(COL_FIRST_NAME, pd.Series(dtype=str)))
+        last = _first_nonempty(group.get(COL_LAST_NAME, pd.Series(dtype=str)))
+        name = f"{first} {last}".strip()
 
         def col_sum(name: str) -> float:
             if name not in group.columns:
@@ -84,13 +92,34 @@ def build_employee_facts(
             return round(group[name].map(_num).sum(), 2)
 
         gross = col_sum(COL_GROSS)
+        taxable = col_sum(COL_TAXABLE)
+        nontaxable = col_sum(COL_NONTAXABLE)
         tips_payable = col_sum(COL_TIPS_PAYABLE)
         tips_nonpayable = col_sum(COL_TIPS_NONPAYABLE)
 
+        # Non-taxable wages split into reimbursements (own column) and contractor pay
+        # (no dedicated column -> whatever non-taxable remains after reimbursements).
+        reimbursement = col_sum(COL_REIMBURSEMENT)
+        contractor = round(nontaxable - reimbursement, 2)
+        if contractor < -0.01:
+            issues.append(
+                ValidationIssue(
+                    "WARNING",
+                    f"employee {emp_id}",
+                    "non-taxable wages",
+                    f"Reimbursement ({reimbursement:.2f}) exceeds Total Non-Taxable Wages "
+                    f"({nontaxable:.2f}); contractor-pay derivation may be wrong.",
+                )
+            )
+            contractor = 0.0
+
         values: dict[str, float] = {}
-        # Wages / tips / net
-        values["Total Wages"] = round(gross - tips_payable - tips_nonpayable, 2)
+        # Wages / tips / net. Base wages come from TAXABLE wages (net of tips); the
+        # non-taxable contractor pay and reimbursements are posted to their own accounts.
+        values["Total Wages"] = round(taxable - tips_payable - tips_nonpayable, 2)
         values["Paycheck Tips"] = tips_payable
+        values["Contractor Pay"] = contractor
+        values["Reimbursement"] = reimbursement
         net_pay = col_sum(COL_DD_NET) + col_sum(COL_CHECK_NET)
         values["Net Pay"] = round(net_pay, 2)
 
@@ -103,12 +132,12 @@ def build_employee_facts(
             values[key] = col_sum(src)
 
         # Benefits grouped by vendor concept, split EE / ER
-        for name, tokens in BENEFIT_GROUPS.items():
+        for benefit, tokens in BENEFIT_GROUPS.items():
             ee = _sum_matching(group, ded_cols, tokens, "EE")
             er = _sum_matching(group, ded_cols, tokens, "ER")
-            values[f"{name} EE"] = ee
-            values[f"{name} ER"] = er
-            values[f"{name} EE+ER"] = round(ee + er, 2)
+            values[f"{benefit} EE"] = ee
+            values[f"{benefit} ER"] = er
+            values[f"{benefit} EE+ER"] = round(ee + er, 2)
 
         # 401k loan (EE only)
         values["401k Loan EE"] = _sum_matching(group, ded_cols, LOAN_TOKENS, "EE")
@@ -140,6 +169,7 @@ def build_employee_facts(
                 location_name=location,
                 department=department,
                 values={k: round(v, 2) for k, v in values.items()},
+                name=name,
             )
         )
 

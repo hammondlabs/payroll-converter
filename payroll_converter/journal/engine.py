@@ -34,6 +34,7 @@ class EmployeeFact:
     location_name: str
     department: str
     values: dict[str, float]
+    name: str = ""
 
 
 @dataclass
@@ -222,8 +223,16 @@ def _find_rule(accounts: list[AccountRule], entity: str, key: str) -> AccountRul
 def _fill_template(template: str, fact: EmployeeFact, location: Location) -> str:
     if not template:
         return ""
+    name = fact.name or fact.employee_id
+    parts = name.split()
+    first = parts[0] if parts else ""
+    last = " ".join(parts[1:]) if len(parts) > 1 else ""
     return (
-        template.replace("{Employee}", fact.employee_id)
+        template.replace("{Employee}", name)
+        .replace("{Name}", name)
+        .replace("{First}", first)
+        .replace("{Last}", last)
+        .replace("{Id}", fact.employee_id)
         .replace("{Entity}", location.entity)
         .replace("{Location}", location.code)
     )

@@ -647,6 +647,30 @@
       "icCredit": "Payroll Clearing",
       "description": "Unreconciled net (review) ({Employee})",
       "priority": 0
+    },
+    {
+      "entity": "*",
+      "patternType": "literal",
+      "pattern": "Contractor Pay",
+      "key": "Contractor Pay",
+      "locationAccount": "Independent Contractors",
+      "side": "debit",
+      "icDebit": "",
+      "icCredit": "",
+      "description": "Contractor Pay ({Employee})",
+      "priority": 0
+    },
+    {
+      "entity": "*",
+      "patternType": "literal",
+      "pattern": "Reimbursement",
+      "key": "Reimbursement",
+      "locationAccount": "Ask My Accountant",
+      "side": "debit",
+      "icDebit": "",
+      "icCredit": "",
+      "description": "Reimbursement ({Employee})",
+      "priority": 0
     }
   ]
 }

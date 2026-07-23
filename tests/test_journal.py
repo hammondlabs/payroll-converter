@@ -83,6 +83,89 @@ def test_period_is_month_end_from_pay_dates():
     assert period == "2026-06-30"
 
 
+def test_non_taxable_wages_split_into_contractor_and_reimbursement():
+    """Non-taxable wages are split: reimbursement (own column) -> Ask My Accountant,
+    the remainder -> Independent Contractors as contractor pay. Base wages come from
+    taxable wages only, and the journal balances."""
+    df = pd.DataFrame(
+        {
+            "Pay Date": ["2026-06-12"],
+            "BHR Employee Id": ["258"],
+            "Location Name": ["Phoenix"],
+            "Department Name": ["Wholesale"],
+            "Total Gross Wage": ["105"],
+            "Total Taxable Wages": ["0"],
+            "Total Non-Taxable Wages": ["105"],
+            "Wages-Reimbursement - Non Taxable": ["15"],
+            "Total Direct Deposit Net": ["105"],
+        }
+    )
+    facts, period = build_employee_facts(df, [])
+    values = facts[0].values
+    assert values["Contractor Pay"] == 90.0
+    assert values["Reimbursement"] == 15.0
+    assert values["Total Wages"] == 0.0
+
+    result = build_journal(facts, load_config(), period, optional_keys=OPTIONAL_KEYS)
+    by_account = {(l.account): l for l in result.lines}
+    assert by_account["Independent Contractors"].debit == 90.0
+    assert by_account["Ask My Accountant"].debit == 15.0
+    assert "258" in by_account["Ask My Accountant"].description
+    d = round(sum(l.debit for l in result.lines), 2)
+    c = round(sum(l.credit for l in result.lines), 2)
+    assert abs(d - c) < 0.01
+
+
+def test_memo_uses_employee_name_when_present():
+    df = pd.DataFrame(
+        {
+            "Pay Date": ["2026-06-12"],
+            "BHR Employee Id": ["258"],
+            "First Name": ["Jamie"],
+            "Last Name": ["Lee"],
+            "Location Name": ["Phoenix"],
+            "Department Name": ["Wholesale"],
+            "Total Gross Wage": ["90"],
+            "Total Taxable Wages": ["0"],
+            "Total Non-Taxable Wages": ["90"],
+            "Total Direct Deposit Net": ["90"],
+        }
+    )
+    facts, period = build_employee_facts(df, [])
+    assert facts[0].name == "Jamie Lee"
+    result = build_journal(facts, load_config(), period, optional_keys=OPTIONAL_KEYS)
+    contractor = next(l for l in result.lines if l.account == "Independent Contractors")
+    assert contractor.description == "Contractor Pay (Jamie Lee)"
+
+
+def test_sub_contractor_hits_sub_expense_and_intercompany():
+    """A contractor at a sub location books the expense on the sub's own
+    Independent Contractors account and flows through Due-to / Due-from."""
+    facts = [
+        EmployeeFact(
+            employee_id="900",
+            location_name="Sudhalle",
+            department="Taprooms",
+            values={"Contractor Pay": 100.0, "Net Pay": 100.0, "Net Pay + Total Taxes": 100.0},
+        )
+    ]
+    result = build_journal(facts, load_config(), "2026-06-30", optional_keys=OPTIONAL_KEYS)
+
+    sub_expense = [
+        l for l in result.lines
+        if l.entity == "Sudhalle" and l.account == "Independent Contractors"
+    ]
+    assert sub_expense and sub_expense[0].debit == 100.0
+    assert any(l.entity == "Sudhalle" and l.account == "Due to Wren House" for l in result.lines)
+    assert any(
+        l.entity == "WHBC" and "Due from Sudhalle" in l.account for l in result.lines
+    )
+    for ent in {l.entity for l in result.lines}:
+        d = round(sum(l.debit for l in result.lines if l.entity == ent), 2)
+        c = round(sum(l.credit for l in result.lines if l.entity == ent), 2)
+        assert abs(d - c) < 0.01
+
+
 def test_paying_entity_wages_have_no_intercompany():
     facts = [
         EmployeeFact(
