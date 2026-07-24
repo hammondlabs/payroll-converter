@@ -36,8 +36,25 @@ Local Streamlit tool for payroll data conversion. Two tools live in one app:
 
 ## Windows executable build
 
-Build the executable on a Windows machine. PyInstaller does not cross-compile a
-Windows `.exe` from macOS or Linux.
+PyInstaller does not cross-compile, so a Windows `.exe` must be produced on
+Windows. There are two ways:
+
+### Option A — GitHub Actions (build from any machine, incl. macOS)
+
+The `.github/workflows/build-exe.yml` workflow builds the exe on a Windows
+runner. Push a version tag and download the result — no Windows PC needed:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The workflow runs the tests, builds the exe, uploads it as a build artifact,
+and attaches `Payroll Converter.exe` to the tag's GitHub Release. You can also
+trigger it manually from the repo's **Actions** tab ("Run workflow"), which
+produces the downloadable artifact without creating a release.
+
+### Option B — locally on a Windows machine
 
 1. Install Python 3.11 or newer from <https://www.python.org/downloads/windows/>.
 2. Double-click `build_windows_exe.bat`.
@@ -47,6 +64,10 @@ Windows `.exe` from macOS or Linux.
 The executable starts a local Streamlit app and opens it in the user's browser.
 The first launch may take a little longer because the one-file executable
 unpacks itself into a temporary folder.
+
+> The exe bundles `app.py`, `views/`, `config/`, and `payroll_converter/`. If
+> you add new top-level runtime files/folders, add matching `--add-data` entries
+> in both `build_windows_exe.bat` and the workflow.
 
 ## Development
 

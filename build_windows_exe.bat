@@ -44,6 +44,8 @@ pyinstaller ^
   --onefile ^
   --name "Payroll Converter" ^
   --add-data "app.py;." ^
+  --add-data "views;views" ^
+  --add-data "config;config" ^
   --add-data "payroll_converter;payroll_converter" ^
   --collect-all streamlit ^
   --collect-all altair ^
