@@ -45,8 +45,8 @@ The `.github/workflows/build-exe.yml` workflow builds the exe on a Windows
 runner. Push a version tag and download the result — no Windows PC needed:
 
 ```bash
-git tag v0.2.2
-git push origin v0.2.2
+git tag v0.2.3
+git push origin v0.2.3
 ```
 
 The workflow runs the tests, builds the exe, uploads it as a build artifact,

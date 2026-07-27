@@ -18,18 +18,28 @@ def main() -> None:
     os.environ.setdefault("STREAMLIT_BROWSER_GATHER_USAGE_STATS", "false")
     os.environ.setdefault("STREAMLIT_GLOBAL_DEVELOPMENT_MODE", "false")
 
-    # Pin CORS/XSRF to Streamlit's compatible defaults so the exe ignores any
-    # enableCORS=false left in the user's global config or environment, which
-    # otherwise triggers a noisy "not compatible with enableXsrfProtection"
-    # warning on startup. This is a local single-user app, so the defaults are
-    # fine.
+    # Pin the config the exe needs, so it ignores whatever is in the user's
+    # global config.toml or STREAMLIT_* environment variables:
+    #  - server.port / browser.serverPort MUST match, or the browser is opened
+    #    at a port the server never binds ("localhost refused to connect").
+    #  - enableCORS/enableXsrfProtection are pinned to compatible defaults to
+    #    silence the startup "not compatible" warning. Local single-user app,
+    #    so the defaults are correct.
     flag_options = {
         "server.headless": False,
         "browser.gatherUsageStats": False,
         "global.developmentMode": False,
+        "server.port": 8501,
+        "browser.serverPort": 8501,
         "server.enableCORS": True,
         "server.enableXsrfProtection": True,
     }
+    # bootstrap.run() does NOT apply flag_options to the config on its own — it
+    # only wires up config-file watchers with them. The `streamlit run` CLI
+    # normally calls load_config_options() first; since we invoke bootstrap
+    # directly, we must do it ourselves, or these overrides are silently
+    # ignored and the user's environment wins.
+    bootstrap.load_config_options(flag_options)
     bootstrap.run(app_path, False, [], flag_options)
 
 
