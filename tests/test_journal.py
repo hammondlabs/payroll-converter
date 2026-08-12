@@ -88,11 +88,23 @@ TARGET_ACCOUNTS = {
     "2280 Garnishments Payable",
 }
 NON_PAYROLL_ACCOUNTS = {
-    "Due to Wren House",
-    "Due from Sudhalle, LLC",
-    "Due from Paradise Wren LLC",
+    "2910 Due To Wren House Brewing Co.",
+    "1910 Due From Sudhalle, LLC",
+    "1920 Due From Paradise Wren, LLC",
     "Independent Contractors",
     "Ask My Accountant",
+}
+# Accounts that are group-wide on WHBC only — the subs are funded by WHBC's single bank
+# account and post none of these (payroll-phasing.md §1b).
+WHBC_ONLY_ACCOUNTS = {
+    "2210 Bamboo Payroll Clearing",
+    "2215 Payroll Suspense",
+    "2220 401(k) Payable",
+    "2230 401(k) Loan Payable",
+    "2240 Health Insurance Payable",
+    "2250 Colonial Life Payable",
+    "2260 HSA Payable",
+    "2280 Garnishments Payable",
 }
 
 
@@ -129,6 +141,82 @@ def test_clearing_absorbs_net_pay_and_all_taxes():
         sum(f.values["Net Pay"] + f.values["Total EE+ER Taxes"] for f in facts), 2
     )
     assert abs(clearing - expected) < 0.01
+
+
+def _sub_only_journal():
+    """One Sudhalle employee, nobody at WHBC. Figures reconcile: gross 1000 + tips 200
+    less EE tax 130 / EE health 100 / EE 401k 70 = net 900."""
+    facts = [
+        EmployeeFact(
+            employee_id="900",
+            location_name="Sudhalle",
+            department="Taprooms",
+            values={
+                "Total Wages": 1000.0,
+                "Paycheck Tips": 200.0,
+                "Net Pay": 900.0,
+                "Total EE+ER Taxes": 192.0,
+                "Net Pay + Total Taxes": 1092.0,
+                "ER Social Security": 62.0,
+                "Health ER": 150.0,
+                "Health EE+ER": 250.0,
+                "401k ER": 50.0,
+                "401k EE+ER": 120.0,
+            },
+        )
+    ]
+    return build_journal(facts, load_config(), "2026-06-30", optional_keys=OPTIONAL_KEYS)
+
+
+def test_subs_post_no_clearing_or_deduction_payable():
+    """WHBC's single bank account funds the whole group, so 2210 and every deduction
+    payable are group-wide on WHBC — the subs post neither (payroll-phasing.md §1b)."""
+    result = _sub_only_journal()
+    sub_accounts = {
+        l.account.split(":")[0] for l in result.lines if l.entity != "WHBC"
+    }
+    assert not (sub_accounts & WHBC_ONLY_ACCOUNTS), sorted(
+        sub_accounts & WHBC_ONLY_ACCOUNTS
+    )
+    assert sub_accounts == {
+        "6010 Wages",
+        "6020 Employer Payroll Taxes",
+        "6030 401(k) Employer Contribution",
+        "6040 Employee Benefits",
+        "2270 Credit Card Tips",
+        "2910 Due To Wren House Brewing Co.",
+    }
+
+
+def test_whbc_books_no_sub_wage_expense():
+    """WHBC's side of a sub payroll run is a Due From asset, not a P&L line — otherwise
+    group wages double-count and the sub's performance is understated."""
+    result = _sub_only_journal()
+    whbc_expense = [
+        l for l in result.lines if l.entity == "WHBC" and l.account.startswith("6")
+    ]
+    assert not whbc_expense, [l.account for l in whbc_expense]
+
+
+def test_due_from_and_due_to_mirror_exactly():
+    result = _sub_only_journal()
+    due_to = round(
+        sum(
+            l.credit - l.debit
+            for l in result.lines
+            if l.account.startswith("2910 Due To")
+        ),
+        2,
+    )
+    due_from = round(
+        sum(
+            l.debit - l.credit
+            for l in result.lines
+            if l.account.startswith("1910 Due From")
+        ),
+        2,
+    )
+    assert due_to == due_from == 1462.0
 
 
 def test_er_health_debits_benefits_and_credits_health_payable():
@@ -291,9 +379,13 @@ def test_sub_contractor_hits_sub_expense_and_intercompany():
         if l.entity == "Sudhalle" and l.account == "Independent Contractors"
     ]
     assert sub_expense and sub_expense[0].debit == 100.0
-    assert any(l.entity == "Sudhalle" and l.account == "Due to Wren House" for l in result.lines)
     assert any(
-        l.entity == "WHBC" and "Due from Sudhalle" in l.account for l in result.lines
+        l.entity == "Sudhalle" and l.account.startswith("2910 Due To Wren House")
+        for l in result.lines
+    )
+    assert any(
+        l.entity == "WHBC" and l.account.startswith("1910 Due From Sudhalle")
+        for l in result.lines
     )
     for ent in {l.entity for l in result.lines}:
         d = round(sum(l.debit for l in result.lines if l.entity == ent), 2)
