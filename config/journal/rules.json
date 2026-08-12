@@ -2,35 +2,15 @@
   "rules": {
     "PayingEntity": "WHBC",
     "IntercompanyMode": "mirror-entities",
-    "UsePeriodEndDate": "True",
-    "OutputBy": "Entity",
-    "PostingProfile": "WHBC_EXCHANGE",
-    "NetPay_Credit_Account": "Payroll Expenses:Net Payroll Tax Exchange",
-    "Taxes_Liability_Account": "Payroll Liabilities",
-    "Retirement_Liability_Account": "401k Liability",
-    "Tips_Mode": "debit_asset",
-    "Tips_Asset_Account": "Credit Card Tips",
-    "EE_Health_Mode": "credit_insurance_expense",
-    "Insurance_Expense_Account": "Insurance:Health Insurance",
-    "Post_ER_Benefit_Expense": "False",
-    "Post_ER_Retirement_Expense": "True",
-    "Retirement_Expense_Account": "Payroll Expenses:401K",
-    "Exchange_Account": "Payroll Expenses:Net Payroll Tax Exchange",
     "Export_Aggregate": "True",
     "Export_Columns": "JournalNo,Date,Account,Debit,Credit,Description,Location,Class,Memo",
     "Export_GroupBy": "Account,Location,Class,Description",
     "ClassFromDepartment": "True"
   },
   "_notes": {
-    "PostingProfile": "switches the builder logic",
-    "NetPay_Credit_Account": "where net pay is credited",
-    "Taxes_Liability_Account": "combined EE+ER taxes credit",
-    "Retirement_Liability_Account": "combined EE+ER retirement credit",
-    "Tips_Mode": "debit_asset or credit_liability",
-    "Tips_Asset_Account": "used if Tips_Mode=debit_asset",
-    "EE_Health_Mode": "credit_insurance_expense or credit_liability",
-    "Insurance_Expense_Account": "used if crediting expense",
-    "Post_ER_Benefit_Expense": "ignore ER medical/retire expense lines in JE",
-    "ClassFromDepartment": "Bamboo: map Department Name to the QBO Class column"
+    "PayingEntity": "entity that runs payroll for everyone; the others post via Due to/Due from",
+    "IntercompanyMode": "mirror-entities: sub entities credit 'Due to Wren House' and the real liability is mirrored onto the paying entity via accounts.json icDebit/icCredit",
+    "ClassFromDepartment": "Bamboo: map Department Name to the QBO Class column",
+    "_accounts": "Account routing lives entirely in accounts.json (locationAccount / icDebit / icCredit). The old NetPay_Credit_Account / Taxes_Liability_Account / Tips_* / EE_Health_Mode / *_Expense_Account keys were carried over from the Apps Script builder, were never read by this app, and have been removed so they cannot drift from the real mapping."
   }
 }

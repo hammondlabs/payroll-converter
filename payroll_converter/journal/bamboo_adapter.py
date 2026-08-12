@@ -144,8 +144,9 @@ def build_employee_facts(
 
         # Net-pay identity: Gross - EE tax - EE deductions - non-payable tips should equal Net.
         # Any residual is an unidentified withholding (e.g. a deduction type missing from the
-        # export, or a tax-only off-cycle adjustment). Route it to a clearing account so the JE
-        # balances, and flag it for review.
+        # export, or a tax-only off-cycle adjustment). Route it to 2215 Payroll Suspense so the
+        # JE balances, and flag it for review. 2215 is a manual-corrections account: a clean run
+        # leaves this at zero, and the engine skips zero values, so 2215 never hits the JE.
         ee_ded_total = sum(
             group[c].map(_num).sum() for c in ded_cols if c.endswith("-EE-Uncollected")
         )
@@ -158,8 +159,9 @@ def build_employee_facts(
                     f"employee {emp_id}",
                     "unreconciled net",
                     f"${residual:.2f} of net pay is unexplained by gross/taxes/deductions "
-                    f"and was routed to Payroll Clearing — investigate (likely a deduction "
-                    f"type missing from the export or an off-cycle adjustment).",
+                    f"and was routed to 2215 Payroll Suspense — investigate (likely a deduction "
+                    f"type missing from the export or an off-cycle adjustment). 2215 should be "
+                    f"empty on a clean run; clear it with a manual correction.",
                 )
             )
 

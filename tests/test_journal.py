@@ -69,6 +69,141 @@ def test_each_exported_journal_balances():
         assert abs(d - c) < 0.01, f"{name} unbalanced: debit {d} credit {c}"
 
 
+# Target chart of accounts (chart-of-accounts/docs/payroll-phasing.md §1b). Non-payroll
+# accounts the payroll JE legitimately touches are listed separately; anything outside both
+# sets means a rule still points at a legacy account name.
+TARGET_ACCOUNTS = {
+    "6010 Wages",
+    "6020 Employer Payroll Taxes",
+    "6030 401(k) Employer Contribution",
+    "6040 Employee Benefits",
+    "2210 Bamboo Payroll Clearing",
+    "2215 Payroll Suspense",
+    "2220 401(k) Payable",
+    "2230 401(k) Loan Payable",
+    "2240 Health Insurance Payable",
+    "2250 Colonial Life Payable",
+    "2260 HSA Payable",
+    "2270 Credit Card Tips",
+    "2280 Garnishments Payable",
+}
+NON_PAYROLL_ACCOUNTS = {
+    "Due to Wren House",
+    "Due from Sudhalle, LLC",
+    "Due from Paradise Wren LLC",
+    "Independent Contractors",
+    "Ask My Accountant",
+}
+
+
+@pytest.mark.skipif(not SAMPLE.exists(), reason="sample BambooHR export not present")
+def test_journal_posts_only_to_target_accounts():
+    df = read_bamboo_export(SAMPLE)
+    facts, period = build_employee_facts(df, [])
+    result = build_journal(facts, load_config(), period, optional_keys=OPTIONAL_KEYS)
+
+    # {Employee} sub-accounts (2230, Due from ...) compare on their parent
+    used = {l.account.split(":")[0] for l in result.lines}
+    assert used <= TARGET_ACCOUNTS | NON_PAYROLL_ACCOUNTS, sorted(
+        used - TARGET_ACCOUNTS - NON_PAYROLL_ACCOUNTS
+    )
+
+
+@pytest.mark.skipif(not SAMPLE.exists(), reason="sample BambooHR export not present")
+def test_clearing_absorbs_net_pay_and_all_taxes():
+    """2210 is what the Bamboo ACH draws against, so it must equal net pay plus every
+    EE and ER tax across all entities — that identity is what drives it to zero."""
+    df = read_bamboo_export(SAMPLE)
+    facts, period = build_employee_facts(df, [])
+    result = build_journal(facts, load_config(), period, optional_keys=OPTIONAL_KEYS)
+
+    clearing = round(
+        sum(
+            l.credit - l.debit
+            for l in result.lines
+            if l.account == "2210 Bamboo Payroll Clearing"
+        ),
+        2,
+    )
+    expected = round(
+        sum(f.values["Net Pay"] + f.values["Total EE+ER Taxes"] for f in facts), 2
+    )
+    assert abs(clearing - expected) < 0.01
+
+
+def test_er_health_debits_benefits_and_credits_health_payable():
+    """WHBC posts the ER premium to 6040 and the whole EE+ER premium to 2240, so the
+    carrier ACH clears 2240 to zero."""
+    facts = [
+        EmployeeFact(
+            employee_id="1",
+            location_name="Phoenix",
+            department="Taprooms",
+            values={
+                "Total Wages": 1000.0,
+                "Net Pay": 900.0,
+                "Health EE": 100.0,
+                "Health ER": 300.0,
+                "Health EE+ER": 400.0,
+            },
+        )
+    ]
+    result = build_journal(facts, load_config(), "2026-06-30", optional_keys=OPTIONAL_KEYS)
+    by_account = {l.account: l for l in result.lines}
+
+    assert by_account["6040 Employee Benefits"].debit == 300.0
+    assert by_account["2240 Health Insurance Payable"].credit == 400.0
+    d = round(sum(l.debit for l in result.lines), 2)
+    c = round(sum(l.credit for l in result.lines), 2)
+    assert abs(d - c) < 0.01
+
+
+def test_suspense_not_emitted_when_net_pay_reconciles():
+    """2215 is a manual-corrections account: a run whose net-pay identity holds must
+    not touch it."""
+    df = pd.DataFrame(
+        {
+            "Pay Date": ["2026-06-12"],
+            "BHR Employee Id": ["1"],
+            "Location Name": ["Phoenix"],
+            "Department Name": ["Taprooms"],
+            "Total Gross Wage": ["1000"],
+            "Total Taxable Wages": ["1000"],
+            "Total Employee Tax": ["200"],
+            "Total Direct Deposit Net": ["800"],
+        }
+    )
+    facts, period = build_employee_facts(df, [])
+    assert facts[0].values["Unreconciled Net"] == 0.0
+
+    result = build_journal(facts, load_config(), period, optional_keys=OPTIONAL_KEYS)
+    assert not [l for l in result.lines if l.account == "2215 Payroll Suspense"]
+
+
+def test_all_er_taxes_collapse_into_one_expense_account():
+    facts = [
+        EmployeeFact(
+            employee_id="1",
+            location_name="Phoenix",
+            department="Taprooms",
+            values={
+                "Total Wages": 1000.0,
+                "Net Pay": 1000.0,
+                "ER Social Security": 62.0,
+                "ER Medicare": 14.5,
+                "ER FUTA": 6.0,
+                "ER AZ SUTA": 20.0,
+                "ER OR UI": 10.0,
+                "Total EE+ER Taxes": 112.5,
+            },
+        )
+    ]
+    result = build_journal(facts, load_config(), "2026-06-30", optional_keys=OPTIONAL_KEYS)
+    tax_lines = [l for l in result.lines if l.account == "6020 Employer Payroll Taxes"]
+    assert len(tax_lines) == 5
+    assert round(sum(l.debit for l in tax_lines), 2) == 112.5
+
+
 def test_period_is_month_end_from_pay_dates():
     df = pd.DataFrame(
         {
