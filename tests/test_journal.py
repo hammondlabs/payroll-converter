@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 import pandas as pd
 import pytest
@@ -8,7 +9,7 @@ import pytest
 from payroll_converter.journal import OPTIONAL_KEYS, build_journal, load_config
 from payroll_converter.journal.bamboo_adapter import build_employee_facts, read_bamboo_export
 from payroll_converter.journal.engine import EmployeeFact, ValidationIssue
-from payroll_converter.journal.export import build_entity_journals
+from payroll_converter.journal.export import build_entity_journals, lines_to_dataframe
 
 SAMPLE = (
     Path(__file__).resolve().parents[1]
@@ -217,6 +218,37 @@ def test_due_from_and_due_to_mirror_exactly():
         2,
     )
     assert due_to == due_from == 1462.0
+
+
+def test_sub_account_export_strings_drop_parent_number():
+    """QBO matches a sub-account by its numberless name path (Parent:Child), while a
+    top-level account matches as 'Number Name'. The import string must honor that or QBO
+    can't find the sub-account on JE import — the whole point of this export step."""
+    accounts = set(lines_to_dataframe(_sub_only_journal().lines)["Account"])
+    # sub-accounts: colon path kept, every segment's leading number stripped
+    assert "Due To Wren House Brewing Co.:Payroll Advances" in accounts
+    assert "Due From Sudhalle, LLC:Payroll Advances" in accounts
+    assert not any(":" in a and re.match(r"^\d", a) for a in accounts)
+    # top-level accounts keep their number
+    assert "6010 Wages" in accounts
+
+
+def test_401k_loan_account_abbreviates_first_name():
+    """QBO's 401(k) loan sub-accounts are named '<First Initial>. <Last>', so the loan
+    posting must target that name and not the full first name."""
+    facts = [
+        EmployeeFact(
+            employee_id="7",
+            location_name="Phoenix",
+            department="Taprooms",
+            values={"Total Wages": 1000.0, "Net Pay": 950.0, "401k Loan EE": 50.0},
+            name="Jordan Fisher",
+        )
+    ]
+    result = build_journal(facts, load_config(), "2026-06-30", optional_keys=OPTIONAL_KEYS)
+    accounts = set(lines_to_dataframe(result.lines)["Account"])
+    assert "401(k) Loan Payable:J. Fisher" in accounts
+    assert not any("Jordan" in a for a in accounts)
 
 
 def test_er_health_debits_benefits_and_credits_health_payable():
