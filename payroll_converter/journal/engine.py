@@ -227,15 +227,17 @@ def _fill_template(template: str, fact: EmployeeFact, location: Location) -> str
     parts = name.split()
     first = parts[0] if parts else ""
     last = " ".join(parts[1:]) if len(parts) > 1 else ""
+    first_initial = f"{first[:1]}." if first else ""
     return (
         template.replace("{Employee}", name)
         .replace("{Name}", name)
+        .replace("{FirstInitial}", first_initial)
         .replace("{First}", first)
         .replace("{Last}", last)
         .replace("{Id}", fact.employee_id)
         .replace("{Entity}", location.entity)
         .replace("{Location}", location.code)
-    )
+    ).strip()
 
 
 def _validate_balanced(lines: list[JournalLine], issues: list[ValidationIssue]) -> None:

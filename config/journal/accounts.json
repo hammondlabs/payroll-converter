@@ -233,7 +233,7 @@
       "patternType": "literal",
       "pattern": "401k Loan EE",
       "key": "401k Loan EE",
-      "locationAccount": "2230 401(k) Loan Payable:{Employee}",
+      "locationAccount": "2230 401(k) Loan Payable:{FirstInitial} {Last}",
       "side": "credit",
       "icDebit": "",
       "icCredit": "",
@@ -428,7 +428,7 @@
       "locationAccount": "2910 Due To Wren House Brewing Co.:Payroll Advances",
       "side": "credit",
       "icDebit": "1910 Due From Sudhalle, LLC:Payroll Advances",
-      "icCredit": "2230 401(k) Loan Payable:{Employee}",
+      "icCredit": "2230 401(k) Loan Payable:{FirstInitial} {Last}",
       "description": "EE Deduction: 401k Loan ({Employee})",
       "priority": 0
     },
@@ -632,7 +632,7 @@
       "locationAccount": "2910 Due To Wren House Brewing Co.:Payroll Advances",
       "side": "credit",
       "icDebit": "1920 Due From Paradise Wren, LLC:Payroll Advances",
-      "icCredit": "2230 401(k) Loan Payable:{Employee}",
+      "icCredit": "2230 401(k) Loan Payable:{FirstInitial} {Last}",
       "description": "EE Deduction: 401k Loan ({Employee})",
       "priority": 0
     },

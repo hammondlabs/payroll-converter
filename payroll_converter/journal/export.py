@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+import re
 
 import pandas as pd
 
@@ -13,6 +14,22 @@ FACT_COLUMNS = [
 ]
 
 
+def _qbo_account(account: str) -> str:
+    """The string QBO matches an account by on journal-entry import.
+
+    QBO matches a top-level account as "<Number> <Name>", but a sub-account by its
+    numberless name path — "<Parent Name>:<Child Name>". The parent's account number is
+    NOT part of the sub-account's fully-qualified name, so an import string like
+    "1910 Due From Sudhalle, LLC:Payroll Advances" fails to match. The config carries the
+    number on every account (the CoA convention: same number = same concept), so strip the
+    leading "<number> " from each segment of a sub-account path here, at the import edge.
+    Top-level accounts (no colon) are left alone and keep their number.
+    """
+    if ":" not in account:
+        return account
+    return ":".join(re.sub(r"^\d+\s+", "", seg) for seg in account.split(":"))
+
+
 def lines_to_dataframe(lines: list[JournalLine]) -> pd.DataFrame:
     records = [
         {
@@ -21,7 +38,7 @@ def lines_to_dataframe(lines: list[JournalLine]) -> pd.DataFrame:
             "Location": l.location,
             "Class": l.cls,
             "Employee": l.employee,
-            "Account": l.account,
+            "Account": _qbo_account(l.account),
             "Debit": round(l.debit, 2) if l.debit else "",
             "Credit": round(l.credit, 2) if l.credit else "",
             "Description": l.description,
