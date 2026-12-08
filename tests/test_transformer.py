@@ -51,6 +51,8 @@ def test_splits_regular_and_overtime_and_builds_extra_pay():
     assert result.bamboo_hours.loc[1, "Rate Type (REG, OT, or DT)"] == "OT"
     assert result.bamboo_hours.loc[1, "Pay Rate"] == 30.00
     assert result.bamboo_hours.loc[1, "Hours Worked"] == 2
+    assert result.bamboo_hours.loc[1, "Qualified OT Hours"] == 2
+    assert result.bamboo_hours.loc[0, "Qualified OT Hours"] == ""
 
     assert len(result.bamboo_extra_pay) == 2
     assert result.bamboo_extra_pay.loc[0, "Employee Number"] == "101"
@@ -146,3 +148,8 @@ def test_uploaded_template_headers_are_preserved():
         "Unused Column",
     ]
     assert result.bamboo_hours.loc[0, "Unused Column"] == ""
+
+
+def test_pay_type_names_match_current_bamboo_labels():
+    assert PAY_TYPE_CARD_TIPS == "Tips Payable Taxable (OBBB Box 7,12 TP)"
+    assert PAY_TYPE_DECLARED_CASH_TIPS == "Tips Non Payable Taxable (OBBB Box 7, 12 TP)"
