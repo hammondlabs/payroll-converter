@@ -441,3 +441,111 @@ def test_paying_entity_wages_have_no_intercompany():
     d = round(sum(l.debit for l in result.lines), 2)
     c = round(sum(l.credit for l in result.lines), 2)
     assert abs(d - c) < 0.01
+
+
+def _single_employee_df(ded: dict[str, list[str]], gross="1000", ee_tax="200", net="800"):
+    base = {
+        "Pay Date": ["2026-06-12"],
+        "BHR Employee Id": ["1"],
+        "Location Name": ["Sudhalle"],
+        "Department Name": ["Taprooms"],
+        "Total Gross Wage": [gross],
+        "Total Taxable Wages": [gross],
+        "Total Employee Tax": [ee_tax],
+        "Total Direct Deposit Net": [net],
+    }
+    base.update(ded)
+    return pd.DataFrame(base)
+
+
+def test_health_catchup_and_emi_plans_map_to_health_group():
+    """The catch-up type payroll admin creates for an under-withheld premium, and the EMI
+    Health plans, must land in the Health group so they clear 2240 like any other premium."""
+    df = _single_employee_df(
+        {
+            "Ded-Missed deductions for health insurance-EE-Uncollected": ["200.00"],
+            "Ded-EMI Health (5000) HSA-EE-Uncollected": ["50.00"],
+            "Ded-EMI Health 7500-EE-Uncollected": ["25.00"],
+            "Ded-Medical-EE-Uncollected": ["88.00"],
+        },
+        gross="1363.00",
+        ee_tax="200",
+        net="800",
+    )
+    issues: list[ValidationIssue] = []
+    facts, _ = build_employee_facts(df, issues)
+
+    assert facts[0].values["Health EE"] == 363.0
+    # HSA group is the Health Equity contribution, not the HSA-qualified plan premium
+    assert facts[0].values["HSA EE"] == 0.0
+    assert facts[0].values["Unreconciled Net"] == 0.0
+    assert not [i for i in issues if "matches no benefit group" in i.message]
+
+
+def test_unmapped_ee_deduction_column_is_named_not_silently_dropped():
+    """A new BambooHR deduction type used to surface only as an unexplained balance
+    error; it must now be reported by column name and amount."""
+    df = _single_employee_df(
+        {"Ded-Personal spend on ramp card-EE-Uncollected": ["150.00"]},
+        gross="1150.00",
+        ee_tax="200",
+        net="800",
+    )
+    issues: list[ValidationIssue] = []
+    facts, period = build_employee_facts(df, issues)
+
+    unmapped = [i for i in issues if "matches no benefit group" in i.message]
+    assert len(unmapped) == 1
+    assert "Ded-Personal spend on ramp card-EE-Uncollected" in unmapped[0].message
+    assert "150.00" in unmapped[0].message
+    assert "out of balance" in unmapped[0].message
+    # the money is still accounted for by the net-pay identity, so it is not double-counted
+    assert facts[0].values["Unreconciled Net"] == 0.0
+
+    # and the JE really is out of balance by that amount, which the warning now explains
+    result = build_journal(facts, load_config(), period, optional_keys=OPTIONAL_KEYS)
+    d = round(sum(l.debit for l in result.lines), 2)
+    c = round(sum(l.credit for l in result.lines), 2)
+    assert round(d - c, 2) == 150.0
+
+
+def test_unmapped_er_deduction_column_warns_without_claiming_imbalance():
+    df = _single_employee_df({"Ded-Personal spend on ramp card-ER-Uncollected": ["75.00"]})
+    issues: list[ValidationIssue] = []
+    build_employee_facts(df, issues)
+
+    unmapped = [i for i in issues if "matches no benefit group" in i.message]
+    assert len(unmapped) == 1
+    assert "understated" in unmapped[0].message
+    assert "out of balance" not in unmapped[0].message
+
+
+def test_mapped_deduction_columns_produce_no_unmapped_warning():
+    df = _single_employee_df(
+        {
+            "Ded-Guardian Dental 2027-EE-Uncollected": ["7.43"],
+            "Ded-Guideline 401(k) Loan-EE-Uncollected": ["50.00"],
+            "Ded-Health Equity HSA-EE-Uncollected": ["100.00"],
+            "Ded-Accrue Roth 401(k)-ER-Uncollected": ["30.00"],
+        },
+        gross="1157.43",
+        ee_tax="200",
+        net="800",
+    )
+    issues: list[ValidationIssue] = []
+    facts, _ = build_employee_facts(df, issues)
+
+    assert not [i for i in issues if "matches no benefit group" in i.message]
+    assert facts[0].values["Health EE"] == 7.43
+    assert facts[0].values["401k Loan EE"] == 50.0
+    assert facts[0].values["HSA EE"] == 100.0
+
+
+def test_zero_valued_unmapped_column_does_not_warn():
+    """The 2027 plan columns ship empty until the plans go live; an empty column is not
+    yet a problem and must not produce noise."""
+    df = _single_employee_df({"Ded-Personal spend on ramp card-EE-Uncollected": [".00"]})
+    issues: list[ValidationIssue] = []
+    build_employee_facts(df, issues)
+
+    assert not [i for i in issues if "matches no benefit group" in i.message]

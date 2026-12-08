@@ -41,7 +41,19 @@ ER_TAX_COLUMNS = {
 # Benefit groups: canonical name -> substrings that identify the deduction type.
 # Each group produces "<Name> EE", "<Name> ER", and "<Name> EE+ER" canonical keys.
 BENEFIT_GROUPS = {
-    "Health": ["Medical", "Dental", "Vision"],
+    # "EMI Health" covers the EMI Health 2000/5000 HSA/7500 plans in both the bare and
+    # parenthesised spellings BambooHR has used. The 5000 plan is HSA-*qualified*, but the
+    # deduction is a premium, so it belongs here and not in the HSA group — that group is
+    # the Health Equity HSA *contribution*, which is a different liability (2260).
+    # "Missed deductions for health insurance" is the catch-up type payroll admin creates
+    # when a prior period under-withheld a premium; it clears the same 2240 payable.
+    "Health": [
+        "Medical",
+        "Dental",
+        "Vision",
+        "EMI Health",
+        "Missed deductions for health insurance",
+    ],
     "Colonial": ["Colonial"],
     "HSA": ["Health Equity"],
     "401k": ["Accrue 401(k)", "Accrue Roth 401(k)"],
@@ -76,6 +88,7 @@ def build_employee_facts(
 
     period = _derive_period(df)
     ded_cols = [c for c in df.columns if c.startswith("Ded-")]
+    unmapped_ded_cols = _unmapped_ded_columns(ded_cols)
 
     facts: list[EmployeeFact] = []
     for emp_id, group in df.groupby(COL_EMP_ID, sort=True):
@@ -112,6 +125,35 @@ def build_employee_facts(
                 )
             )
             contractor = 0.0
+
+        # A deduction column matching no benefit group never becomes a canonical key, so the
+        # engine never sees it and cannot warn about it. Name it here instead of leaving the
+        # bare balance error (EE side) or a silently understated benefit (ER side).
+        for col in unmapped_ded_cols:
+            amount = round(group[col].map(_num).sum(), 2)
+            if abs(amount) <= 0.01:
+                continue
+            if "-EE-" in col:
+                effect = (
+                    "it is withheld from net pay but has no offsetting credit, so the "
+                    "journal is out of balance by this amount"
+                )
+            else:
+                effect = (
+                    "employer benefit expense and the matching liability are both "
+                    "understated by this amount (the journal still balances)"
+                )
+            issues.append(
+                ValidationIssue(
+                    "WARNING",
+                    f"employee {emp_id}",
+                    col,
+                    f"Deduction column '{col}' (${amount:.2f}) matches no benefit group "
+                    f"and was not posted — {effect}. Add a token for it to BENEFIT_GROUPS "
+                    f"in bamboo_adapter.py (plus an account rule in accounts.json if it "
+                    f"needs an account of its own).",
+                )
+            )
 
         values: dict[str, float] = {}
         # Wages / tips / net. Base wages come from TAXABLE wages (net of tips); the
@@ -176,6 +218,21 @@ def build_employee_facts(
         )
 
     return facts, period
+
+
+def _unmapped_ded_columns(ded_cols: list[str]) -> list[str]:
+    """Deduction columns that match no benefit group and no loan token.
+
+    These are dropped silently by the aggregation below, so a new BambooHR deduction type
+    shows up only as an unexplained balance error. Returned so the caller can name them.
+    """
+    tokens = [tok for toks in BENEFIT_GROUPS.values() for tok in toks] + LOAN_TOKENS
+    return [
+        col
+        for col in ded_cols
+        if ("-EE-" in col or "-ER-" in col)
+        and not any(tok.lower() in col.lower() for tok in tokens)
+    ]
 
 
 def _sum_matching(group: pd.DataFrame, ded_cols: list[str], tokens: list[str], side: str) -> float:
