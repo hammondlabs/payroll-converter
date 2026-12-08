@@ -486,7 +486,7 @@ def test_unmapped_ee_deduction_column_is_named_not_silently_dropped():
     """A new BambooHR deduction type used to surface only as an unexplained balance
     error; it must now be reported by column name and amount."""
     df = _single_employee_df(
-        {"Ded-Personal spend on ramp card-EE-Uncollected": ["150.00"]},
+        {"Ded-Unrecognised new deduction type-EE-Uncollected": ["150.00"]},
         gross="1150.00",
         ee_tax="200",
         net="800",
@@ -496,7 +496,7 @@ def test_unmapped_ee_deduction_column_is_named_not_silently_dropped():
 
     unmapped = [i for i in issues if "matches no benefit group" in i.message]
     assert len(unmapped) == 1
-    assert "Ded-Personal spend on ramp card-EE-Uncollected" in unmapped[0].message
+    assert "Ded-Unrecognised new deduction type-EE-Uncollected" in unmapped[0].message
     assert "150.00" in unmapped[0].message
     assert "out of balance" in unmapped[0].message
     # the money is still accounted for by the net-pay identity, so it is not double-counted
@@ -510,7 +510,7 @@ def test_unmapped_ee_deduction_column_is_named_not_silently_dropped():
 
 
 def test_unmapped_er_deduction_column_warns_without_claiming_imbalance():
-    df = _single_employee_df({"Ded-Personal spend on ramp card-ER-Uncollected": ["75.00"]})
+    df = _single_employee_df({"Ded-Unrecognised new deduction type-ER-Uncollected": ["75.00"]})
     issues: list[ValidationIssue] = []
     build_employee_facts(df, issues)
 
@@ -544,8 +544,58 @@ def test_mapped_deduction_columns_produce_no_unmapped_warning():
 def test_zero_valued_unmapped_column_does_not_warn():
     """The 2027 plan columns ship empty until the plans go live; an empty column is not
     yet a problem and must not produce noise."""
-    df = _single_employee_df({"Ded-Personal spend on ramp card-EE-Uncollected": [".00"]})
+    df = _single_employee_df({"Ded-Unrecognised new deduction type-EE-Uncollected": [".00"]})
     issues: list[ValidationIssue] = []
     build_employee_facts(df, issues)
 
     assert not [i for i in issues if "matches no benefit group" in i.message]
+
+
+def test_ramp_personal_spend_credits_ask_my_accountant_at_the_employees_entity():
+    """Personal spend on a company Ramp card is recovered by withholding, but the original
+    charge still needs coding to a real expense, so the credit parks in the holding account
+    at the entity that will do the reclass -- not in a payroll liability at the payer."""
+    df = _single_employee_df(
+        {"Ded-Personal spend on ramp card-EE-Uncollected": ["150.00"]},
+        gross="1150.00",
+        ee_tax="200",
+        net="800",
+    )
+    issues: list[ValidationIssue] = []
+    facts, period = build_employee_facts(df, issues)
+
+    assert facts[0].values["Ramp Personal Spend EE"] == 150.0
+    assert facts[0].values["Unreconciled Net"] == 0.0
+    assert not [i for i in issues if "matches no benefit group" in i.message]
+
+    result = build_journal(facts, load_config(), period, optional_keys=OPTIONAL_KEYS)
+    ama = [l for l in result.lines if l.account == "Ask My Accountant"]
+    assert len(ama) == 1
+    # Sudhalle employee -> holding entry stays on Sudhalle, no intercompany leg
+    assert ama[0].entity == "Sudhalle"
+    assert ama[0].credit == 150.0 and ama[0].debit == 0.0
+    assert "Ramp" in ama[0].description
+
+    d = round(sum(l.debit for l in result.lines), 2)
+    c = round(sum(l.credit for l in result.lines), 2)
+    assert abs(d - c) < 0.01
+
+
+def test_ramp_personal_spend_is_not_rolled_into_a_benefit_group():
+    """It is not a benefit: it must not inflate Health/HSA or the 401k loan account."""
+    df = _single_employee_df(
+        {
+            "Ded-Personal spend on ramp card-EE-Uncollected": ["150.00"],
+            "Ded-Medical-EE-Uncollected": ["88.00"],
+            "Ded-Guideline 401(k) Loan-EE-Uncollected": ["50.00"],
+        },
+        gross="1288.00",
+        ee_tax="200",
+        net="800",
+    )
+    facts, _ = build_employee_facts(df, [])
+
+    assert facts[0].values["Ramp Personal Spend EE"] == 150.0
+    assert facts[0].values["Health EE"] == 88.0
+    assert facts[0].values["401k Loan EE"] == 50.0
+    assert facts[0].values["HSA EE"] == 0.0

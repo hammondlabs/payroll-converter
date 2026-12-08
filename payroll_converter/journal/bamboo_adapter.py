@@ -60,6 +60,16 @@ BENEFIT_GROUPS = {
 }
 # Deductions handled on their own (not rolled into a benefit group)
 LOAN_TOKENS = ["Guideline 401(k) Loan", "Guideline 401k Loan"]
+# Personal spend on a company Ramp card, recovered by withholding from pay. Not a benefit:
+# the original charge still has to be coded to whatever expense it actually was, so the
+# credit parks in Ask My Accountant for follow-up rather than in a payroll liability.
+RAMP_TOKENS = ["Personal spend on ramp card"]
+
+# EE-only deductions posted under their own canonical key: key -> identifying substrings.
+STANDALONE_EE_DEDUCTIONS = {
+    "401k Loan EE": LOAN_TOKENS,
+    "Ramp Personal Spend EE": RAMP_TOKENS,
+}
 
 # Each benefit is emitted in EE / ER / EE+ER variants because different entities post
 # different variants (the paying entity posts the EE deduction; the subs post ER expense +
@@ -181,8 +191,9 @@ def build_employee_facts(
             values[f"{benefit} ER"] = er
             values[f"{benefit} EE+ER"] = round(ee + er, 2)
 
-        # 401k loan (EE only)
-        values["401k Loan EE"] = _sum_matching(group, ded_cols, LOAN_TOKENS, "EE")
+        # Standalone EE-only deductions (401k loan, Ramp personal spend)
+        for key, tokens in STANDALONE_EE_DEDUCTIONS.items():
+            values[key] = _sum_matching(group, ded_cols, tokens, "EE")
 
         # Net-pay identity: Gross - EE tax - EE deductions - non-payable tips should equal Net.
         # Any residual is an unidentified withholding (e.g. a deduction type missing from the
@@ -226,7 +237,9 @@ def _unmapped_ded_columns(ded_cols: list[str]) -> list[str]:
     These are dropped silently by the aggregation below, so a new BambooHR deduction type
     shows up only as an unexplained balance error. Returned so the caller can name them.
     """
-    tokens = [tok for toks in BENEFIT_GROUPS.values() for tok in toks] + LOAN_TOKENS
+    tokens = [tok for toks in BENEFIT_GROUPS.values() for tok in toks] + [
+        tok for toks in STANDALONE_EE_DEDUCTIONS.values() for tok in toks
+    ]
     return [
         col
         for col in ded_cols

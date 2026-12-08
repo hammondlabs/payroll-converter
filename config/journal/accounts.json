@@ -707,6 +707,18 @@
       "icCredit": "",
       "description": "Reimbursement ({Employee})",
       "priority": 0
+    },
+    {
+      "entity": "*",
+      "patternType": "literal",
+      "pattern": "Ramp Personal Spend EE",
+      "key": "Ramp Personal Spend EE",
+      "locationAccount": "Ask My Accountant",
+      "side": "credit",
+      "icDebit": "",
+      "icCredit": "",
+      "description": "EE Deduction: Personal spend on Ramp card ({Employee})",
+      "priority": 0
     }
   ]
 }
