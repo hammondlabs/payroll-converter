@@ -27,8 +27,8 @@ EXTRA_PAY_TEMPLATE_COLUMNS = [
     "Pay Type",
 ]
 
-PAY_TYPE_CARD_TIPS = "Tips - Payable Taxable (OBBB Box 7,12 TP)"
-PAY_TYPE_DECLARED_CASH_TIPS = "Tips - Non Payable Taxable (OBBB Box 7, 12 TP)"
+PAY_TYPE_CARD_TIPS = "Tips Payable Taxable (OBBB Box 7,12 TP)"
+PAY_TYPE_DECLARED_CASH_TIPS = "Tips Non Payable Taxable (OBBB Box 7, 12 TP)"
 
 
 @dataclass(frozen=True)
@@ -294,6 +294,7 @@ def _build_bamboo_hours(
                     "Pay Rate": _round_money(hourly_wage * overtime_multiplier),
                     "Rate Type (REG, OT, or DT)": "OT",
                     "Hours Worked": _round_hours(overtime_hours),
+                    "Qualified OT Hours": _round_hours(overtime_hours),
                 }
             )
 
