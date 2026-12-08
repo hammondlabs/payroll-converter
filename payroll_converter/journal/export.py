@@ -155,6 +155,13 @@ def _safe(s: str) -> str:
     return out
 
 
+def journal_totals(jdf: pd.DataFrame) -> tuple[float, float]:
+    """Total (debit, credit) of a journal DataFrame; blank cells count as 0."""
+    debit = sum(_num(v) for v in jdf["Debit"]) if "Debit" in jdf.columns else 0.0
+    credit = sum(_num(v) for v in jdf["Credit"]) if "Credit" in jdf.columns else 0.0
+    return round(debit, 2), round(credit, 2)
+
+
 def _num(value: object) -> float:
     text = str(value or "").strip().replace(",", "")
     if text in ("", "-"):

@@ -15,6 +15,7 @@ from payroll_converter.journal.config import DEFAULT_CONFIG_DIR
 from payroll_converter.journal.export import (
     build_entity_journals,
     build_review_workbook,
+    journal_totals,
     lines_to_dataframe,
 )
 
@@ -129,13 +130,25 @@ if error_count:
 else:
     st.success("All journals balance. Review warnings, then import into QBO.")
 
+
+def _show_totals(jdf: pd.DataFrame) -> None:
+    debit, credit = journal_totals(jdf)
+    diff = round(debit - credit, 2)
+    t = st.columns(3)
+    t[0].metric("Total debits", f"${debit:,.2f}")
+    t[1].metric("Total credits", f"${credit:,.2f}")
+    t[2].metric("Difference", f"${diff:,.2f}" if diff else "Balanced")
+
+
 tabs = st.tabs(["Validation", "Journal Lines"] + list(journals.keys()))
 with tabs[0]:
     st.dataframe(issues_df, width="stretch", hide_index=True)
 with tabs[1]:
+    _show_totals(lines_df)
     st.dataframe(lines_df, width="stretch", hide_index=True)
 for tab, (name, jdf) in zip(tabs[2:], journals.items()):
     with tab:
+        _show_totals(jdf)
         st.dataframe(jdf, width="stretch", hide_index=True)
 
 # --- Downloads ---
