@@ -5,12 +5,16 @@
     "Export_Aggregate": "True",
     "Export_Columns": "JournalNo,Date,Account,Debit,Credit,Description,Location,Class,Memo",
     "Export_GroupBy": "Account,Location,Class,Description",
-    "ClassFromDepartment": "True"
+    "ClassFromDepartment": "True",
+    "Export_NestUnderParent": "True",
+    "Export_NestParent": "Payroll Expenses",
+    "Export_NestPattern": "^60[0-9][0-9]( |$)"
   },
   "_notes": {
     "PayingEntity": "entity that runs payroll for everyone; the others post via Due to/Due from",
     "IntercompanyMode": "mirror-entities: sub entities credit 'Due to Wren House' and the real liability is mirrored onto the paying entity via accounts.json icDebit/icCredit",
     "ClassFromDepartment": "Bamboo: map Department Name to the QBO Class column",
-    "_accounts": "Account routing lives entirely in accounts.json (locationAccount / icDebit / icCredit). The old NetPay_Credit_Account / Taxes_Liability_Account / Tips_* / EE_Health_Mode / *_Expense_Account keys were carried over from the Apps Script builder, were never read by this app, and have been removed so they cannot drift from the real mapping."
+    "_accounts": "Account routing lives entirely in accounts.json (locationAccount / icDebit / icCredit). The old NetPay_Credit_Account / Taxes_Liability_Account / Tips_* / EE_Health_Mode / *_Expense_Account keys were carried over from the Apps Script builder, were never read by this app, and have been removed so they cannot drift from the real mapping.",
+    "Export_NestUnderParent": "Chart-of-accounts transition: while the numbered payroll expense accounts (6010/6020/6030/6040) sit under the legacy 'Payroll Expenses' parent in QBO, the export must address them as sub-accounts. When True, accounts whose name matches Export_NestPattern are exported under Export_NestParent as a numberless path, e.g. '6010 Wages' -> 'Payroll Expenses:Wages'. Set False (or untick the toggle in the app) once they are top-level accounts. Export-only: routing and the config's account names are unchanged."
   }
 }
