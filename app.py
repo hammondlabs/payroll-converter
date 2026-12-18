@@ -4,7 +4,7 @@ from pathlib import Path
 
 import streamlit as st
 
-APP_VERSION = "0.2.7"
+APP_VERSION = "0.2.8"
 
 # Absolute paths so the pages resolve both in dev and inside the PyInstaller
 # one-file bundle (which extracts to a temp dir at runtime).
