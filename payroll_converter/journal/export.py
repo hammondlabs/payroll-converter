@@ -30,7 +30,29 @@ def _qbo_account(account: str) -> str:
     return ":".join(re.sub(r"^\d+\s+", "", seg) for seg in account.split(":"))
 
 
-def lines_to_dataframe(lines: list[JournalLine]) -> pd.DataFrame:
+def _nest_account(account: str, config: JournalConfig | None) -> str:
+    """Put a top-level account under the configured parent (Export_NestUnderParent).
+
+    While the numbered payroll expense accounts still live under the legacy
+    "Payroll Expenses" parent in QBO, "6010 Wages" must be imported as the sub-account
+    path "Payroll Expenses:6010 Wages", which _qbo_account then makes numberless.
+    """
+    if config is None or ":" in account:
+        return account
+    parent = config.export_nest_parent
+    pattern = config.export_nest_pattern
+    if parent and pattern and re.search(pattern, account):
+        return f"{parent}:{account}"
+    return account
+
+
+def lines_to_dataframe(
+    lines: list[JournalLine], config: JournalConfig | None = None
+) -> pd.DataFrame:
+    """Journal lines as a DataFrame, with Account in the form QBO imports.
+
+    Pass config to apply export-only nesting (Export_NestUnderParent).
+    """
     records = [
         {
             "Period": l.period,
@@ -38,7 +60,7 @@ def lines_to_dataframe(lines: list[JournalLine]) -> pd.DataFrame:
             "Location": l.location,
             "Class": l.cls,
             "Employee": l.employee,
-            "Account": _qbo_account(l.account),
+            "Account": _qbo_account(_nest_account(l.account, config)),
             "Debit": round(l.debit, 2) if l.debit else "",
             "Credit": round(l.credit, 2) if l.credit else "",
             "Description": l.description,
@@ -52,7 +74,7 @@ def build_entity_journals(
     lines: list[JournalLine], config: JournalConfig, period: str
 ) -> dict[str, pd.DataFrame]:
     """One QBO-import-ready JE DataFrame per (entity, location) group."""
-    df = lines_to_dataframe(lines)
+    df = lines_to_dataframe(lines, config)
     if df.empty:
         return {}
 

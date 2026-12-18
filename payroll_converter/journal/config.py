@@ -69,6 +69,17 @@ class JournalConfig:
     def export_aggregate(self) -> bool:
         return self.rule_bool("Export_Aggregate", True)
 
+    @property
+    def export_nest_parent(self) -> str:
+        """Parent to nest matching accounts under on export, or "" when nesting is off."""
+        if not self.rule_bool("Export_NestUnderParent", False):
+            return ""
+        return self.rule("Export_NestParent").strip()
+
+    @property
+    def export_nest_pattern(self) -> str:
+        return self.rule("Export_NestPattern").strip()
+
 
 def load_config(config_dir: str | Path | None = None) -> JournalConfig:
     base = Path(config_dir) if config_dir else DEFAULT_CONFIG_DIR

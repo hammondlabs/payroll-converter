@@ -84,6 +84,19 @@ except Exception as exc:  # noqa: BLE001
     st.error(f"Config error: {exc}")
     st.stop()
 
+# --- Export options ---
+nest_parent = config.rule("Export_NestParent").strip() or "Payroll Expenses"
+nest_on = st.toggle(
+    f"Nest payroll expense accounts under “{nest_parent}”",
+    value=config.rule_bool("Export_NestUnderParent", False),
+    help=(
+        f"On: 60xx accounts export as sub-accounts, e.g. “{nest_parent}:Wages”. Use this while "
+        "they sit under that parent in QuickBooks. Off: they export as top-level accounts, "
+        "e.g. “6010 Wages”. The default comes from the Export_NestUnderParent rule."
+    ),
+)
+config.rules["Export_NestUnderParent"] = str(nest_on)
+
 # --- Input ---
 st.subheader("BambooHR export")
 export_file = st.file_uploader(
@@ -115,7 +128,7 @@ issues_df = pd.DataFrame(
 error_count = int((issues_df["Severity"] == "ERROR").sum()) if not issues_df.empty else 0
 warning_count = int((issues_df["Severity"] == "WARNING").sum()) if not issues_df.empty else 0
 
-lines_df = lines_to_dataframe(result.lines)
+lines_df = lines_to_dataframe(result.lines, config)
 journals = build_entity_journals(result.lines, config, period)
 
 m = st.columns(5)

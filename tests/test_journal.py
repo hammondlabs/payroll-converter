@@ -233,6 +233,39 @@ def test_sub_account_export_strings_drop_parent_number():
     assert "6010 Wages" in accounts
 
 
+def _config_with_nesting(on: bool):
+    config = load_config()
+    config.rules["Export_NestUnderParent"] = str(on)
+    return config
+
+
+def test_nesting_on_exports_payroll_expenses_as_numberless_sub_accounts():
+    """While the 60xx accounts sit under the legacy 'Payroll Expenses' parent in QBO,
+    they must be imported as that sub-account path, without numbers."""
+    result = _sub_only_journal()
+    config = _config_with_nesting(True)
+    accounts = set(lines_to_dataframe(result.lines, config)["Account"])
+    assert "Payroll Expenses:Wages" in accounts
+    assert not any(re.match(r"^60\d\d ", a) for a in accounts)
+    # liabilities and intercompany accounts are not nested
+    assert "Due From Sudhalle, LLC:Payroll Advances" in accounts
+    assert not any(a.startswith("Payroll Expenses:") and "Payable" in a for a in accounts)
+    # the QBO import files get the same names
+    journals = build_entity_journals(result.lines, config, "2026-06-30")
+    exported = {a for j in journals.values() for a in j["Account"]}
+    assert "Payroll Expenses:Wages" in exported
+    assert not any(re.match(r"^60\d\d ", a) for a in exported)
+
+
+def test_nesting_off_exports_payroll_expenses_top_level():
+    result = _sub_only_journal()
+    config = _config_with_nesting(False)
+    journals = build_entity_journals(result.lines, config, "2026-06-30")
+    exported = {a for j in journals.values() for a in j["Account"]}
+    assert "6010 Wages" in exported
+    assert not any(a.startswith("Payroll Expenses:") for a in exported)
+
+
 def test_401k_loan_account_abbreviates_first_name():
     """QBO's 401(k) loan sub-accounts are named '<First Initial>. <Last>', so the loan
     posting must target that name and not the full first name."""
